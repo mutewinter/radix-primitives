@@ -48,4 +48,42 @@ test.describe('ScrollArea', () => {
         .toBe('0px');
     });
   });
+
+  test('keeps the thumb under the pointer while dragging under CSS zoom', async ({ page }) => {
+    await page.addStyleTag({ content: 'body { zoom: 1.5; }' });
+    const thumb = page.getByTestId('root').locator('[data-orientation="vertical"] > div');
+    const before = await thumb.boundingBox();
+    const x = before!.x + before!.width / 2;
+    const y = before!.y + before!.height / 2;
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 60, { steps: 6 });
+
+    await expect
+      .poll(async () => Math.abs((await thumb.boundingBox())!.y - before!.y - 60))
+      .toBeLessThan(2);
+    await page.mouse.up();
+  });
+
+  test('centers the thumb on the pointer when pressing the track under CSS zoom', async ({
+    page,
+  }) => {
+    await page.addStyleTag({ content: 'body { zoom: 1.5; }' });
+    const scrollbar = page.getByTestId('root').locator('[data-orientation="horizontal"]').first();
+    const thumb = scrollbar.locator('> div');
+    // The thumb only renders once the scroll area has measured itself.
+    await expect(thumb).toBeVisible();
+    const track = await scrollbar.boundingBox();
+    const x = track!.x + track!.width / 2;
+
+    await page.mouse.click(x, track!.y + track!.height / 2);
+
+    await expect
+      .poll(async () => {
+        const box = await thumb.boundingBox();
+        return Math.abs(box!.x + box!.width / 2 - x);
+      })
+      .toBeLessThan(2);
+  });
 });

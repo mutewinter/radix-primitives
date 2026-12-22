@@ -800,9 +800,12 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
   const handleResize = useDebounceCallback(onResize, 10);
 
   function handleDragScroll(event: React.PointerEvent<HTMLElement>) {
-    if (rectRef.current) {
-      const x = event.clientX - rectRef.current.left;
-      const y = event.clientY - rectRef.current.top;
+    if (scrollbar && rectRef.current) {
+      // Pointer coordinates and client rects include CSS zoom, but the scrollbar
+      // and thumb sizes they are compared with are in local CSS pixels.
+      const zoom = getCSSZoom(scrollbar);
+      const x = (event.clientX - rectRef.current.left) / zoom;
+      const y = (event.clientY - rectRef.current.top) / zoom;
       onDragScroll({ x, y });
     }
   }
@@ -962,8 +965,9 @@ const ScrollAreaThumbImpl = /* @__PURE__ */ React.forwardRef<
         onPointerDownCapture={composeEventHandlers(props.onPointerDownCapture, (event) => {
           const thumb = event.target as HTMLElement;
           const thumbRect = thumb.getBoundingClientRect();
-          const x = event.clientX - thumbRect.left;
-          const y = event.clientY - thumbRect.top;
+          const zoom = getCSSZoom(thumb);
+          const x = (event.clientX - thumbRect.left) / zoom;
+          const y = (event.clientY - thumbRect.top) / zoom;
           scrollbarContext.onThumbPointerDown({ x, y });
         })}
         onPointerUp={composeEventHandlers(props.onPointerUp, scrollbarContext.onThumbPointerUp)}
@@ -1165,6 +1169,30 @@ function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
 }
 
 /* -----------------------------------------------------------------------------------------------*/
+
+function getCSSZoom(element: HTMLElement): number {
+  if (typeof element.currentCSSZoom === 'number' && element.currentCSSZoom > 0) {
+    return element.currentCSSZoom;
+  }
+  let zoom = 1;
+  let current: HTMLElement | null = element;
+  while (current) {
+    const rawZoom = window.getComputedStyle(current).zoom;
+    if (rawZoom && rawZoom !== 'normal') {
+      const parsed = parseFloat(rawZoom);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        zoom *= rawZoom.trim().endsWith('%') ? parsed / 100 : parsed;
+      }
+    }
+    if (current.parentElement) {
+      current = current.parentElement;
+    } else {
+      const root = current.getRootNode();
+      current = root instanceof ShadowRoot && root.host instanceof HTMLElement ? root.host : null;
+    }
+  }
+  return zoom;
+}
 
 export {
   createScrollAreaScope,
